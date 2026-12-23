@@ -20,6 +20,9 @@ Bugfixes
 * Replace deprecated XSLT with CSS for feed stylesheets (Issue #3910)
 * Fix ``nikola init --demo`` failing with a permission error when Nikola is
   installed read-only, for example in the Nix store (Issue #3606)
+* Read files included with the ``listing`` shortcode as UTF-8, like the
+  ``listing`` reST directive, instead of the locale encoding (broke non-ASCII
+  listings on Windows)
 
 Other
 -----

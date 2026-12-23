@@ -60,7 +60,7 @@ class Plugin(ShortcodePlugin):
             fpath = os.path.join(fname)
         linenumbers = 'table' if linenumbers else False
         deps = [fpath]
-        with open(fpath, 'r') as inf:
+        with open(fpath, 'r', encoding='utf-8-sig') as inf:
             target = urlunsplit(
                 ("link", 'listing', fpath.replace('\\', '/'), '', ''))
             src_target = urlunsplit(
