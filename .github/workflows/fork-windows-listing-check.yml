@@ -1,0 +1,62 @@
+# Fork-only check for the listing shortcode UTF-8 fix. Not meant for upstream.
+name: Fork Windows check (listing shortcode UTF-8)
+
+on:
+  push:
+    branches: [ci/fix-listing-shortcode-utf8]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    if: github.repository != 'getnikola/nikola'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: python -m pip install -e ".[tests]"
+      - name: Show locale encoding
+        run: python -c "import locale, sys; print(locale.getpreferredencoding(False), sys.flags.utf8_mode)"
+      - name: Write a real reproduction script
+        run: |
+          mkdir -p "$RUNNER_TEMP/repro/listings"
+          printf '# caf\xc3\xa9 \xe4\xbd\xa0\xe5\xa5\xbd\nprint(1)\n' > "$RUNNER_TEMP/repro/listings/hello.py"
+          cat > "$RUNNER_TEMP/repro.py" <<'PY'
+          import os, sys
+          import pygments.formatters, pygments.lexers  # imported by Nikola itself in a real build
+          from nikola.plugins.shortcode import listing
+          class Site:
+              @staticmethod
+              def MESSAGES(key):
+                  return key
+          p = listing.Plugin(); p.site = Site(); p.folders = {"listings": "listings"}
+          os.chdir(sys.argv[1])
+          try:
+              out, _ = p.handler("hello.py", language="python")
+          except UnicodeDecodeError as e:
+              print("UnicodeDecodeError:", e); sys.exit(1)
+          ok = "\u4f60\u597d" in out and "caf\u00e9" in out
+          print("listing decoded correctly:", ok); sys.exit(0 if ok else 1)
+          PY
+      - name: Before the fix (must fail)
+        run: |
+          fix=$(git log -1 --format=%H --grep='Read listing shortcode files as UTF-8')
+          git checkout "$fix~1" -- nikola/plugins/shortcode/listing.py
+          set +e
+          python -m pytest -p no:cacheprovider --no-cov tests/test_shortcode_listing.py; t=$?
+          python "$RUNNER_TEMP/repro.py" "$RUNNER_TEMP/repro"; r=$?
+          set -e
+          git checkout HEAD -- nikola/plugins/shortcode/listing.py
+          echo "test exit=$t repro exit=$r"
+          if [ "$t" -eq 0 ] || [ "$r" -eq 0 ]; then echo "::error::the pre-fix code passed, so this check proves nothing"; exit 1; fi
+      - name: After the fix (must pass)
+        run: |
+          python -m pytest -p no:cacheprovider --no-cov tests/test_shortcode_listing.py
+          python "$RUNNER_TEMP/repro.py" "$RUNNER_TEMP/repro"
